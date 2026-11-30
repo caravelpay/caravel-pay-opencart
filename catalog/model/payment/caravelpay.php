@@ -31,8 +31,13 @@ class Caravelpay extends \Opencart\System\Engine\Model
         if (!$service->connection->checkoutReady()) {
             return [];
         }
+        // Test mode (1.2.3): only a logged-in administrator (OpenCart keeps the admin's user_id in the shared session).
+        $test = (int) $this->config->get('payment_caravelpay_test_mode') === 1;
+        if ($test && empty($this->session->data['user_id'])) {
+            return [];
+        }
         $title = trim((string) $this->config->get('payment_caravelpay_title'));
-        $title = '' !== $title ? $title : $this->language->get('text_title');
+        $title = ('' !== $title ? $title : $this->language->get('text_title')) . ($test ? ' (TEST MODE: no real payment)' : '');
         return [
             'code' => 'caravelpay',
             'name' => $title,

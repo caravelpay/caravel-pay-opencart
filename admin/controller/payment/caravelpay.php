@@ -49,6 +49,7 @@ class Caravelpay extends \Opencart\System\Engine\Controller
         $service = $this->service();
         // Who pays the fees: "seller" (the default), "split" or "buyer".
         $data['payment_caravelpay_fee_mode'] = \CaravelPay\FeeMode::normalize($this->config->get('payment_caravelpay_fee_mode'));
+        $data['payment_caravelpay_test_mode'] = (int) $this->config->get('payment_caravelpay_test_mode') === 1;
         $data['entry_fee_mode'] = $service->messages->render('fees.setting');
         $data['help_fee_mode'] = $service->messages->render('fees.help');
         $data['fee_modes'] = $service->messages->feeOptions();
@@ -91,6 +92,8 @@ class Caravelpay extends \Opencart\System\Engine\Controller
             $post['payment_caravelpay_fee_mode'] = \CaravelPay\FeeMode::normalize($this->request->post['payment_caravelpay_fee_mode'] ?? '');
             // A percentage, 0 to 5; anything else is saved as 0.
             $post['payment_caravelpay_fx_buffer'] = (string) (\CaravelPay\Currency::bufferBps($this->request->post['payment_caravelpay_fx_buffer'] ?? '') / 100);
+            // Test mode (1.2.3): test checkouts, shown only to a logged-in administrator.
+            $post['payment_caravelpay_test_mode'] = (int) ($this->request->post['payment_caravelpay_test_mode'] ?? 0) === 1 ? 1 : 0;
             $this->load->model('setting/setting');
             $this->model_setting_setting->editSetting('payment_caravelpay', $post);
             $json['success'] = $this->language->get('text_success');

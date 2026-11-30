@@ -89,6 +89,9 @@ class Caravelpay extends \Opencart\System\Engine\Controller
             $json['error'] = $this->language->get('error_order');
         } elseif (!is_array($method) || ($method['code'] ?? '') !== 'caravelpay.caravelpay') {
             $json['error'] = $this->language->get('error_payment_method');
+        } elseif ((int) $this->config->get('payment_caravelpay_test_mode') === 1 && empty($this->session->data['user_id'])) {
+            // Test mode: only a logged-in administrator can start a (test) checkout.
+            $json['error'] = $this->language->get('error_payment_method');
         }
         if (!$json) {
             $this->load->model('checkout/order');
@@ -98,7 +101,8 @@ class Caravelpay extends \Opencart\System\Engine\Controller
             } else {
                 $language = (string) $this->config->get('config_language');
                 $service = self::serviceFor($this->registry);
-                $result = $service->starter($this->orders())->withFeeMode($this->config->get('payment_caravelpay_fee_mode'))->withFxBuffer($this->config->get('payment_caravelpay_fx_buffer'))->start(
+                $result = $service->starter($this->orders())->withFeeMode($this->config->get('payment_caravelpay_fee_mode'))->withFxBuffer($this->config->get('payment_caravelpay_fx_buffer'))
+                    ->withTestMode((int) $this->config->get('payment_caravelpay_test_mode') === 1)->start(
                     $orderId,
                     $this->url->link('checkout/success', 'language=' . $language, true),
                     $this->url->link('checkout/checkout', 'language=' . $language, true),
@@ -128,7 +132,8 @@ class Caravelpay extends \Opencart\System\Engine\Controller
     public function callback(): void
     {
         $service = self::serviceFor($this->registry);
-        $processor = $service->processor($this->orders(), Service::callbackUrls(HTTP_SERVER, (string) $this->config->get('config_language')));
+        $processor = $service->processor($this->orders(), Service::callbackUrls(HTTP_SERVER, (string) $this->config->get('config_language')))
+            ->withTestMode((int) $this->config->get('payment_caravelpay_test_mode') === 1);
         // Raw $_SERVER: OpenCart's request object HTML-escapes values.
         $response = $processor->handle(self::rawBody(), $_SERVER, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         $protocol = (string) ($_SERVER['SERVER_PROTOCOL'] ?? 'HTTP/1.1');

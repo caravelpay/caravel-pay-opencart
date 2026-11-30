@@ -60,6 +60,17 @@
             </div>
           </div>
           <div class="row mb-3">
+            <label for="input-test-mode" class="col-sm-2 col-form-label">Test mode</label>
+            <div class="col-sm-10">
+              <select name="payment_caravelpay_test_mode" id="input-test-mode" class="form-select">
+                <option value="0"{% if not payment_caravelpay_test_mode %} selected{% endif %}>Off</option>
+                <option value="1"{% if payment_caravelpay_test_mode %} selected{% endif %}>On: test checkouts, no real payment</option>
+              </select>
+              <div class="form-text">Test checkouts show a test panel instead of payment options, and your store gets the same signed webhooks, marked as test. While it is on, Caravel Pay is shown only to an administrator logged in to this store's admin in the same browser, and test orders are never marked paid. Turn it off before taking real orders.</div>
+              {% if payment_caravelpay_test_mode %}<div class="alert alert-warning mt-2">Test mode is on: no real payment.</div>{% endif %}
+            </div>
+          </div>
+          <div class="row mb-3">
             <label for="input-fx-buffer" class="col-sm-2 col-form-label">{{ entry_fx_buffer|e }}</label>
             <div class="col-sm-10">
               <input type="text" name="payment_caravelpay_fx_buffer" value="{{ payment_caravelpay_fx_buffer|e('html_attr') }}" id="input-fx-buffer" class="form-control" style="max-width: 8em;">
