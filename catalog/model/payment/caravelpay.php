@@ -31,9 +31,10 @@ class Caravelpay extends \Opencart\System\Engine\Model
         if (!$service->connection->checkoutReady()) {
             return [];
         }
-        // Test mode (1.2.3): only a logged-in administrator (OpenCart keeps the admin's user_id in the shared session).
+        // Test mode (1.2.3): only a logged-in administrator (OpenCart 4.1 shares the admin session with the store), or since
+        // 1.2.4 a browser opened through the admin page's tester link (OpenCart 4.0.2.x keeps the two sessions apart).
         $test = (int) $this->config->get('payment_caravelpay_test_mode') === 1;
-        if ($test && empty($this->session->data['user_id'])) {
+        if ($test && !\CaravelPay\OpenCart\Service::isTester((array) $this->session->data, time())) {
             return [];
         }
         $title = trim((string) $this->config->get('payment_caravelpay_title'));

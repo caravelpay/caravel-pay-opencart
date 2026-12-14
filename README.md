@@ -11,7 +11,7 @@ wallet, save, and the extension connects the store.
 
 | | |
 |---|---|
-| OpenCart | 4.0.2.0 or later (OpenCart 3 is not supported: its extension format and payment API differ) |
+| OpenCart | 4.0.2.0 or later (OpenCart 3 is not supported: its extension format and payment API differ). Run on real installs of 4.0.2.3 (PHP 8.2) and 4.1.0.4 (PHP 8.4). |
 | PHP | 8.0 or later (OpenCart 4's own minimum), with `curl` and `json` |
 | Store currency | USD, and EUR, GBP, CAD, AUD, NZD, SEK, NOK, DKK, CHF, PLN, CZK, HUF, RON, HKD, SGD, MXN, BRL, ZAR, ILS, INR, THB, MYR, PHP, TRY, JPY and KRW, converted to US dollars at checkout (see *Other currencies*). Caravel Pay doesn't show for any other customer currency. |
 | Payout | Your own Polygon wallet. USDC for card payments; USDC.e or POL when the buyer paid in those. Never swapped. |
@@ -26,6 +26,13 @@ wallet, save, and the extension connects the store.
 4. Paste your **Payout wallet** (a Polygon address you control, starting with `0x`), switch **Status**
    on and click **Save**. The Connection panel shows **Connected** with your merchant id.
 5. Place a test order with a cheap product and pay it on the hosted checkout.
+
+## Updating
+
+OpenCart won't upload an extension that is already installed. Two ways:
+
+- **Keep the connection (recommended):** unzip `caravelpay.ocmod.zip` and upload its `admin/`, `catalog/`, `system/` folders and `install.json` into `extension/caravelpay/` on your server, replacing the old files. Settings, connection and orders stay as they are.
+- **From the admin:** under **Extensions › Extensions › Payments** uninstall Caravel Pay, then under **Extensions › Installer** uninstall and delete it, upload the new zip and install it as above, and save your payout wallet again. This connects the store again, so do it when no buyer is paying.
 
 ## Settings
 
@@ -86,6 +93,13 @@ they pay.
 ## Test mode
 
 From version 1.2.3: turn on **Test mode** to create test checkouts with no real payment. The payment page shows a test panel instead of payment options (pay in full, pay part, pay after expiry, let it expire), and the same signed webhooks arrive, marked as test. A test checkout never marks an order or invoice paid: it is noted "TEST — not paid". While test mode is on, Caravel Pay is shown only to an administrator logged in to this store's admin in the same browser. Turn it off before taking real payments. See https://caravelpay.app/docs/test-mode
+
+From version 1.2.4: OpenCart 4.0.2.x keeps the admin login apart from the store, so Caravel Pay may not show at your checkout even while you are logged in. The settings page then offers **Open your store as a tester** next to the test-mode notice: a link that works once, within an hour, and lets that browser see Caravel Pay at checkout for 24 hours.
+
+## Changes
+
+- **1.2.4**: Test mode works on OpenCart 4.0.2.x (tester link on the settings page). Output that OpenCart or another extension prints while Caravel Pay answers (OpenCart 4.0.2.x shows a notice from its order mail for orders without shipping) no longer breaks the **Pay now** button or a webhook answer; it is noted in `caravelpay.log`.
+- **1.2.3**: Test mode.
 
 ## Switching from PayGate
 

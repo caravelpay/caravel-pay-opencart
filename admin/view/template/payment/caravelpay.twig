@@ -66,8 +66,8 @@
                 <option value="0"{% if not payment_caravelpay_test_mode %} selected{% endif %}>Off</option>
                 <option value="1"{% if payment_caravelpay_test_mode %} selected{% endif %}>On: test checkouts, no real payment</option>
               </select>
-              <div class="form-text">Test checkouts show a test panel instead of payment options, and your store gets the same signed webhooks, marked as test. While it is on, Caravel Pay is shown only to an administrator logged in to this store's admin in the same browser, and test orders are never marked paid. Turn it off before taking real orders.</div>
-              {% if payment_caravelpay_test_mode %}<div class="alert alert-warning mt-2">Test mode is on: no real payment.</div>{% endif %}
+              <div class="form-text">Test checkouts show a test panel instead of payment options, and your store gets the same signed webhooks, marked as test. While it is on, Caravel Pay is shown only to an administrator logged in to this store's admin in the same browser (or to a browser opened with the tester link), and test orders are never marked paid. Turn it off before taking real orders.</div>
+              {% if payment_caravelpay_test_mode %}<div class="alert alert-warning mt-2">Test mode is on: no real payment.{% if tester_link %} <a href="{{ tester_link|e('html_attr') }}" target="_blank" rel="noopener" class="alert-link">Open your store as a tester</a>. The link works once, within an hour; that browser then sees Caravel Pay at checkout for 24 hours. Use it if Caravel Pay doesn't show at your checkout while you are logged in here.{% endif %}</div>{% endif %}
             </div>
           </div>
           <div class="row mb-3">

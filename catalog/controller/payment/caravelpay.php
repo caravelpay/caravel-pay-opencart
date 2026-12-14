@@ -81,6 +81,9 @@ class Caravelpay extends \Opencart\System\Engine\Controller
     /** AJAX from the button: start the hosted checkout, then make the order real (Pending). */
     public function confirm(): void
     {
+        // Anything printed meanwhile (OpenCart 4.0.2.x shows a notice from its order mail on screen for an order without
+        // shipping) would come before the JSON and break the button, so it is caught and dropped.
+        ob_start();
         $this->load->language('extension/caravelpay/payment/caravelpay');
         $json = [];
         $orderId = (int) ($this->session->data['order_id'] ?? 0);
@@ -89,8 +92,8 @@ class Caravelpay extends \Opencart\System\Engine\Controller
             $json['error'] = $this->language->get('error_order');
         } elseif (!is_array($method) || ($method['code'] ?? '') !== 'caravelpay.caravelpay') {
             $json['error'] = $this->language->get('error_payment_method');
-        } elseif ((int) $this->config->get('payment_caravelpay_test_mode') === 1 && empty($this->session->data['user_id'])) {
-            // Test mode: only a logged-in administrator can start a (test) checkout.
+        } elseif ((int) $this->config->get('payment_caravelpay_test_mode') === 1 && !Service::isTester((array) $this->session->data, time())) {
+            // Test mode: only a logged-in administrator (or a browser opened through the admin's tester link) can start a (test) checkout.
             $json['error'] = $this->language->get('error_payment_method');
         }
         if (!$json) {
@@ -118,6 +121,7 @@ class Caravelpay extends \Opencart\System\Engine\Controller
                 }
             }
         }
+        self::serviceFor($this->registry)->discardStrayOutput('Pay now', (string) ob_get_clean());
         $this->response->addHeader('Content-Type: application/json');
         $this->response->setOutput(json_encode($json));
     }
@@ -131,16 +135,35 @@ class Caravelpay extends \Opencart\System\Engine\Controller
     /** POST webhooks from Caravel Pay, authenticated by the HMAC signature over the raw request. */
     public function callback(): void
     {
+        ob_start();
         $service = self::serviceFor($this->registry);
         $processor = $service->processor($this->orders(), Service::callbackUrls(HTTP_SERVER, (string) $this->config->get('config_language')))
             ->withTestMode((int) $this->config->get('payment_caravelpay_test_mode') === 1);
         // Raw $_SERVER: OpenCart's request object HTML-escapes values.
         $response = $processor->handle(self::rawBody(), $_SERVER, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+        // Printed output (an order mail notice on 4.0.2.x) would also send the headers early, losing a 401/503 status.
+        $service->discardStrayOutput('a webhook', (string) ob_get_clean());
         $protocol = (string) ($_SERVER['SERVER_PROTOCOL'] ?? 'HTTP/1.1');
         $this->response->addHeader($protocol . ' ' . $response->status . ' ' . $response->reason());
         foreach (\CaravelPay\Connector\WebhookResponse::headers() as $name => $value) {
             $this->response->addHeader($name . ': ' . $value);
         }
         $this->response->setOutput($response->json());
+    }
+
+    /**
+     * Test mode: the one-time link from the admin page (index.php?route=extension/caravelpay/payment/caravelpay.tester&token=…).
+     * It marks this browser's storefront session as a tester for 24 hours, so Caravel Pay shows at checkout even where
+     * OpenCart keeps the admin session apart from the store (4.0.2.x). Then it opens the store.
+     */
+    public function tester(): void
+    {
+        $service = self::serviceFor($this->registry);
+        $token = (string) ($this->request->get['token'] ?? '');
+        if ((int) $this->config->get('payment_caravelpay_test_mode') === 1 && $service->useTesterToken($token, time())) {
+            $this->session->data['caravelpay_tester'] = time() + Service::TESTER_SESSION_TTL;
+            $service->logger->info('Test mode: a browser was opened as a tester through the admin link.');
+        }
+        $this->response->redirect($this->url->link('common/home', 'language=' . $this->config->get('config_language'), true));
     }
 }

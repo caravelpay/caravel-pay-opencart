@@ -50,6 +50,8 @@ class Caravelpay extends \Opencart\System\Engine\Controller
         // Who pays the fees: "seller" (the default), "split" or "buyer".
         $data['payment_caravelpay_fee_mode'] = \CaravelPay\FeeMode::normalize($this->config->get('payment_caravelpay_fee_mode'));
         $data['payment_caravelpay_test_mode'] = (int) $this->config->get('payment_caravelpay_test_mode') === 1;
+        // Test mode (1.2.4): a one-time link that opens the store as a tester (OpenCart 4.0.2.x keeps the admin session apart from the store's).
+        $data['tester_link'] = $data['payment_caravelpay_test_mode'] ? rtrim(HTTP_CATALOG, '/') . '/index.php?route=' . Service::ROUTE . '.tester&token=' . $service->newTesterToken(time()) : '';
         $data['entry_fee_mode'] = $service->messages->render('fees.setting');
         $data['help_fee_mode'] = $service->messages->render('fees.help');
         $data['fee_modes'] = $service->messages->feeOptions();
