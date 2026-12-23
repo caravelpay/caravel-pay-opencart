@@ -16,9 +16,12 @@ use CaravelPay\Connector\StartSnapshot;
  * | Checkout status              | OpenCart order status (configurable)                         |
  * |------------------------------|--------------------------------------------------------------|
  * | awaiting_payment, confirming | Pending (unchanged; history comment when a payment is seen)  |
- * | paid                         | Processing, history comment with the payout tx hash          |
+ * | paid                         | Processing, the buyer is told; the payout in a second entry  |
  * | underpaid, review            | On Hold (created on install), history comment                |
  * | expired                      | Canceled (a late paid still moves it to Processing)          |
+ *
+ * Two kinds of history entries: the one of a payment is mailed to the buyer and says only that. Everything else (payout, net
+ * amount, transaction, what to do) is for the store and is added without telling the buyer.
  */
 class Orders implements OrderAdapter, CheckoutOrders
 {
@@ -30,19 +33,23 @@ class Orders implements OrderAdapter, CheckoutOrders
     private $statuses;
     /** @var callable array order -> amount in the order currency, or null */
     private $amountOf;
+    /** @var string What the buyer reads about a payment, in the mail and on their order page. */
+    private $buyerNote;
 
     /**
      * @param Store    $store    Tables.
      * @param object   $model    model_checkout_order.
      * @param array    $statuses {pending, paid, hold, expired, paid_statuses: int[]}
      * @param callable $amountOf Order total in the order currency.
+     * @param string   $buyerNote What the buyer reads about a payment.
      */
-    public function __construct(Store $store, $model, array $statuses, $amountOf)
+    public function __construct(Store $store, $model, array $statuses, $amountOf, $buyerNote = 'Payment confirmed.')
     {
         $this->store = $store;
         $this->model = $model;
         $this->statuses = $statuses;
         $this->amountOf = $amountOf;
+        $this->buyerNote = (string) $buyerNote;
     }
 
     /**
@@ -75,6 +82,15 @@ class Orders implements OrderAdapter, CheckoutOrders
             return OrderSnapshot::PAID;
         }
         return OrderSnapshot::OTHER;
+    }
+
+    /**
+     * @param array $order Order.
+     * @return bool Whether the buyer can still be sent to pay it.
+     */
+    public function awaitsPayment(array $order)
+    {
+        return $this->state($order) === OrderSnapshot::OPEN;
     }
 
     // ---------------------------------------------------------------- webhooks
@@ -149,10 +165,19 @@ class Orders implements OrderAdapter, CheckoutOrders
             case Decision::COMPLETE:
                 $fields['tx_hash'] = $decision->txHash;
                 $this->store->save((int) $ref, $fields);
-                $comment = $decision->note . ($decision->followUpNote !== '' ? "\n" . $decision->followUpNote : '');
-                $this->model->addHistory((int) $ref, (int) $this->statuses['paid'], $comment, true);
+                $before = $this->store->historyCount((int) $ref);
+                // The buyer's entry first: when the mail server refuses the mail, OpenCart saves nothing and the webhook comes again.
+                $this->model->addHistory((int) $ref, (int) $this->statuses['paid'], $this->buyerNote, true);
                 $order = $this->order($ref);
-                return $order !== null && $this->state($order) === OrderSnapshot::PAID;
+                // OpenCart lets a fraud check or a coupon put the order in another status instead. The payment is then in the order
+                // history all the same, so it counts as handled: repeating it would only mail the buyer again.
+                if ($order === null || ($this->state($order) !== OrderSnapshot::PAID && $this->store->historyCount((int) $ref) <= $before)) {
+                    return false;
+                }
+                // The store's entry: same status, no mail, and no second fraud check (the last argument).
+                $note = $decision->note . ($decision->followUpNote !== '' ? "\n" . $decision->followUpNote : '');
+                $this->model->addHistory((int) $ref, (int) $order['order_status_id'], $note, false, true);
+                return true;
             case Decision::HOLD:
                 $this->store->save((int) $ref, $fields);
                 $this->model->addHistory((int) $ref, (int) $this->statuses['hold'], $decision->note, false);

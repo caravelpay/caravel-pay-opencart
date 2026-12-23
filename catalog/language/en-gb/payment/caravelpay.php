@@ -4,6 +4,7 @@ $_['heading_title'] = 'Caravel Pay';
 $_['text_title'] = 'Card, Apple Pay or Google Pay';
 $_['text_instruction'] = 'You will be sent to the secure Caravel Pay checkout to pay by card, Apple Pay or Google Pay.';
 $_['button_confirm'] = 'Pay now';
+$_['text_payment_confirmed'] = 'Payment confirmed.';
 $_['error_order'] = 'Your order could not be found. Please go back to checkout.';
 $_['error_payment_method'] = 'Please choose Caravel Pay as the payment method.';
 // Connector texts (order history comments, buyer messages). Keys: caravel_<group>_<name>.

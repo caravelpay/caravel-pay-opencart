@@ -43,7 +43,7 @@ class Caravelpay extends \Opencart\System\Engine\Controller
         ], static function (array $order) use ($currency) {
             // The total in the order's own currency, rounded as OpenCart shows it.
             return number_format((float) $currency->format((float) $order['total'], (string) $order['currency_code'], (float) $order['currency_value'], false), 2, '.', '');
-        });
+        }, Service::buyerNote($this->language));
     }
 
     /** @return string The confirm-step button. */
@@ -104,7 +104,8 @@ class Caravelpay extends \Opencart\System\Engine\Controller
             } else {
                 $language = (string) $this->config->get('config_language');
                 $service = self::serviceFor($this->registry);
-                $result = $service->starter($this->orders())->withFeeMode($this->config->get('payment_caravelpay_fee_mode'))->withFxBuffer($this->config->get('payment_caravelpay_fx_buffer'))
+                $orders = $this->orders();
+                $result = $service->starter($orders)->withFeeMode($this->config->get('payment_caravelpay_fee_mode'))->withFxBuffer($this->config->get('payment_caravelpay_fx_buffer'))
                     ->withTestMode((int) $this->config->get('payment_caravelpay_test_mode') === 1)->start(
                     $orderId,
                     $this->url->link('checkout/success', 'language=' . $language, true),
@@ -116,6 +117,13 @@ class Caravelpay extends \Opencart\System\Engine\Controller
                         $this->model_checkout_order->addHistory($orderId, (int) ($this->config->get('payment_caravelpay_pending_status_id') ?: 1));
                     }
                     $json['redirect'] = $result->redirect;
+                    // A fraud check of the store may have refused the order just now. Nobody is sent to pay for it: the buyer gets the
+                    // store's own page after an order, as with OpenCart's own payment methods.
+                    $order = $this->model_checkout_order->getOrder($orderId);
+                    if (!$order || !$orders->awaitsPayment($order)) {
+                        $service->logger->info('Order ' . $orderId . ' is not awaiting payment after "Pay now" (its status was changed, for example by a fraud check), so the buyer was not sent to pay.');
+                        $json['redirect'] = $this->url->link('checkout/success', 'language=' . $language, true);
+                    }
                 } else {
                     $json['error'] = $service->messages->render($result->error);
                 }
@@ -143,6 +151,9 @@ class Caravelpay extends \Opencart\System\Engine\Controller
         $response = $processor->handle(self::rawBody(), $_SERVER, (string) ($_SERVER['REQUEST_METHOD'] ?? 'GET'));
         // Printed output (an order mail notice on 4.0.2.x) would also send the headers early, losing a 401/503 status.
         $service->discardStrayOutput('a webhook', (string) ob_get_clean());
+        if (200 === $response->status) {
+            $service->keepNotesPrivate();
+        }
         $protocol = (string) ($_SERVER['SERVER_PROTOCOL'] ?? 'HTTP/1.1');
         $this->response->addHeader($protocol . ' ' . $response->status . ' ' . $response->reason());
         foreach (\CaravelPay\Connector\WebhookResponse::headers() as $name => $value) {

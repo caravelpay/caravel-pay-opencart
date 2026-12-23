@@ -12,6 +12,9 @@ namespace CaravelPay\OpenCart;
  */
 class Store
 {
+    /** The code of the extension's row in OpenCart's event table. */
+    const HISTORY_EVENT = 'caravelpay_history';
+
     /** @var object OpenCart DB (query(), escape()). */
     protected $db;
     /** @var string */
@@ -66,10 +69,26 @@ class Store
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 
-    /** Uninstall: drop the event log only; credentials and order records stay for late webhooks after a reinstall. */
+    /**
+     * Uninstall: drop the event log. The admin controller deletes the credentials first (Connection::forget()), so webhooks of open
+     * checkouts are refused from then on. The order records stay in the database.
+     */
     public function uninstall()
     {
         $this->db->query("DROP TABLE IF EXISTS `{$this->prefix}caravelpay_event`");
+        $this->db->query("DELETE FROM `{$this->prefix}event` WHERE `code` = '" . self::HISTORY_EVENT . "'");
+    }
+
+    /**
+     * Register catalog/controller/event/history.php with OpenCart, once. A row the store switched off stays off.
+     * The "?" stands for one character: OpenCart 4.0.2.x says order/getHistories, 4.1.x order.getHistories.
+     */
+    public function addHistoryEvent()
+    {
+        $event = "`{$this->prefix}event`";
+        $this->db->query("INSERT INTO {$event} (`code`, `description`, `trigger`, `action`, `status`, `sort_order`) SELECT '" . self::HISTORY_EVENT
+            . "', 'Caravel Pay: keeps notes for the store out of the customer order history', 'catalog/model/account/order?getHistories/after', 'extension/caravelpay/event/history', 1, 0"
+            . " FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM {$event} WHERE `code` = '" . self::HISTORY_EVENT . "')");
     }
 
     /**
@@ -144,6 +163,13 @@ class Store
             $map[(string) $row['checkout_id']] = (string) $row['merchant_id'];
         }
         return $map;
+    }
+
+    /** How many order history entries OpenCart has for an order. */
+    public function historyCount($orderId)
+    {
+        $query = $this->db->query("SELECT COUNT(*) AS `total` FROM `{$this->prefix}order_history` WHERE `order_id` = '" . (int) $orderId . "'");
+        return (int) $query->row['total'];
     }
 
     /** A MySQL named lock per order (43 chars: always within MySQL 5.7+/8.0's 64-char limit). */

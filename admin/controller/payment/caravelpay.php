@@ -47,6 +47,7 @@ class Caravelpay extends \Opencart\System\Engine\Controller
         $data['geo_zones'] = $this->model_localisation_geo_zone->getGeoZones();
 
         $service = $this->service();
+        $service->keepNotesPrivate();
         // Who pays the fees: "seller" (the default), "split" or "buyer".
         $data['payment_caravelpay_fee_mode'] = \CaravelPay\FeeMode::normalize($this->config->get('payment_caravelpay_fee_mode'));
         $data['payment_caravelpay_test_mode'] = (int) $this->config->get('payment_caravelpay_test_mode') === 1;
@@ -118,6 +119,7 @@ class Caravelpay extends \Opencart\System\Engine\Controller
         $this->load->language('extension/caravelpay/payment/caravelpay');
         $this->load->model('extension/caravelpay/payment/caravelpay');
         $this->model_extension_caravelpay_payment_caravelpay->install();
+        $this->service()->keepNotesPrivate();
         $hold = $this->model_extension_caravelpay_payment_caravelpay->holdStatus($this->language->get('text_hold_status_name'));
         $this->load->model('setting/setting');
         $this->model_setting_setting->editSetting('payment_caravelpay', [

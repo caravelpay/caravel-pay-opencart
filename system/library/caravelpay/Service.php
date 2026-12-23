@@ -17,7 +17,7 @@ use CaravelPay\Connector\WebhookProcessor;
  */
 class Service implements EventLog
 {
-    const VERSION = '1.2.4';
+    const VERSION = '1.2.5';
     const ROUTE = 'extension/caravelpay/payment/caravelpay';
     /** Test mode (1.2.4): the tester link from the admin page works once, within this many seconds. */
     const TESTER_LINK_TTL = 3600;
@@ -94,6 +94,33 @@ class Service implements EventLog
         }
         $this->store->deleteSetting('tester_link');
         return true;
+    }
+
+    /**
+     * OpenCart 4.0.2.2 to 4.1.0.3 shows a customer every comment on their order, also the ones added without telling them. The
+     * extension's event handler hides its own notes there. Called on install, on the settings page and after a webhook, so an update
+     * by file upload gets it too. A failure is logged and never holds up a payment.
+     */
+    public function keepNotesPrivate()
+    {
+        try {
+            $this->store->addHistoryEvent();
+        } catch (\Throwable $error) {
+            $this->logger->error('The event that hides notes for the store from customers could not be saved (' . get_class($error) . ').');
+        }
+    }
+
+    /**
+     * What the buyer reads about a payment, in the mail and on their order page.
+     *
+     * @param object $language OpenCart Language with the extension's catalog texts.
+     * @return string
+     */
+    public static function buyerNote($language)
+    {
+        $text = trim((string) $language->get('text_payment_confirmed'));
+        // OpenCart answers with the key itself when a text is missing.
+        return $text === '' || $text === 'text_payment_confirmed' ? 'Payment confirmed.' : $text;
     }
 
     /**

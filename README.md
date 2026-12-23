@@ -11,7 +11,7 @@ wallet, save, and the extension connects the store.
 
 | | |
 |---|---|
-| OpenCart | 4.0.2.0 or later (OpenCart 3 is not supported: its extension format and payment API differ). Run on real installs of 4.0.2.3 (PHP 8.2) and 4.1.0.4 (PHP 8.4). |
+| OpenCart | 4.0.2.0 or later. For OpenCart 3 use `caravelpay-opencart3.ocmod.zip`, a separate file. Run on real installs of 4.0.2.3 and 4.1.0.3 (PHP 8.2) and 4.1.0.4 (PHP 8.4). |
 | PHP | 8.0 or later (OpenCart 4's own minimum), with `curl` and `json` |
 | Store currency | USD, and EUR, GBP, CAD, AUD, NZD, SEK, NOK, DKK, CHF, PLN, CZK, HUF, RON, HKD, SGD, MXN, BRL, ZAR, ILS, INR, THB, MYR, PHP, TRY, JPY and KRW, converted to US dollars at checkout (see *Other currencies*). Caravel Pay doesn't show for any other customer currency. |
 | Payout | Your own Polygon wallet. USDC for card payments; USDC.e or POL when the buyer paid in those. Never swapped. |
@@ -31,8 +31,17 @@ wallet, save, and the extension connects the store.
 
 OpenCart won't upload an extension that is already installed. Two ways:
 
-- **Keep the connection (recommended):** unzip `caravelpay.ocmod.zip` and upload its `admin/`, `catalog/`, `system/` folders and `install.json` into `extension/caravelpay/` on your server, replacing the old files. Settings, connection and orders stay as they are.
+- **Keep the connection (recommended):** unzip `caravelpay.ocmod.zip` and copy the files into `extension/caravelpay/` on your server, replacing the old ones, in this order: `system/` first, then `catalog/`, `admin/` and `install.json`. With another order, a payment that arrives while you copy may not reach its order. Then open the extension's settings page once. Settings, connection and orders stay as they are.
 - **From the admin:** under **Extensions › Extensions › Payments** uninstall Caravel Pay, then under **Extensions › Installer** uninstall and delete it, upload the new zip and install it as above, and save your payout wallet again. This connects the store again, so do it when no buyer is paying.
+
+## Removing
+
+Wait until no order is being paid any more: orders with the awaiting status have moved to Processing or Canceled. Uninstalling
+deletes the connection, so when a buyer pays after it, the payout still arrives but the order isn't updated.
+
+Then **Extensions › Extensions › Payments**: uninstall Caravel Pay. After that **Extensions › Installer**: uninstall and delete it.
+Records of orders already started stay in the database. OpenCart 4.0.2.2 to 4.1.0.3 then show customers the comments on their old
+Caravel Pay orders again; to avoid that, switch **Status** off instead of uninstalling.
 
 ## Settings
 
@@ -60,10 +69,14 @@ history entry:
 | Checkout status | OpenCart order |
 |---|---|
 | `awaiting_payment`, `confirming` | Pending (unchanged; a history comment when a payment is detected) |
-| `paid` | **Processing**, customer notified, the comment shows the payout amount and transaction link |
+| `paid` | **Processing**. The customer is notified and reads "Payment confirmed."; a second entry for you has the payout amount and transaction link |
 | `underpaid` | **On Hold**, comment with how much arrived |
 | `review` | **On Hold**, comment |
 | `expired` | **Canceled** if still pending. An order on hold stays on hold. |
+
+Only "Payment confirmed." is mailed to the customer and readable in their account. The other comments are for you: the customer sees
+the date and status of such an entry, not its text. OpenCart 4.0.2.2 to 4.1.0.3 show customers every comment; there the extension
+hides its own (an event named `caravelpay_history` under **Extensions › Events**).
 
 A payment sent just before expiry can confirm after it; the canceled order then moves to Processing
 with a comment. Orders that moved on (shipped, complete, refunded…) are never changed, only commented.
@@ -98,6 +111,10 @@ From version 1.2.4: OpenCart 4.0.2.x keeps the admin login apart from the store,
 
 ## Changes
 
+- **1.2.5**: The customer reads "Payment confirmed." about a payment, by mail and in their account. The payout, net amount and
+  transaction are in an entry of their own that only you see (orders paid before the update keep their old entry). On OpenCart
+  4.0.2.2 to 4.1.0.3, which show customers every comment, the extension now hides its notes for you. When a fraud check refuses an
+  order at **Pay now**, the buyer is no longer sent to pay for it; when it stops a paid order, the payment is noted once.
 - **1.2.4**: Test mode works on OpenCart 4.0.2.x (tester link on the settings page). Output that OpenCart or another extension prints while Caravel Pay answers (OpenCart 4.0.2.x shows a notice from its order mail for orders without shipping) no longer breaks the **Pay now** button or a webhook answer; it is noted in `caravelpay.log`.
 - **1.2.3**: Test mode.
 
@@ -118,6 +135,11 @@ From version 1.2.4: OpenCart 4.0.2.x keeps the admin login apart from the store,
 - **An order stays Pending after paying**: the webhook isn't reaching the store; see
   `storage/logs/caravelpay.log` (**System › Maintenance › Error logs** shows the main log only).
   Webhooks are retried for 24 hours.
+- **An order stays Pending and your store can't send mail**: when the mail server refuses the mail to the customer, OpenCart stops
+  before it saves the new status. Fix the settings under **System › Settings › Mail**. Caravel Pay sends the webhook again for 24
+  hours, so the order updates itself once mail works. The payout doesn't depend on it.
+- **A buyer wasn't sent to the checkout**: a fraud check or another extension gave the order another status at **Pay now**, so there
+  was nothing left to pay. The buyer saw your store's normal page after an order; `caravelpay.log` names the order.
 - **Caravel Pay doesn't show at checkout**: Status on, Connected, a supported customer currency, geo zone.
 
 Support: hello@caravelpay.app with your store URL and the order id.
